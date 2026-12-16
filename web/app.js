@@ -102,7 +102,24 @@ document.getElementById('tabs').addEventListener('click', (e) => {
   document.querySelectorAll('.tab-panel').forEach((p) =>
     p.classList.toggle('active', p.id === `tab-${btn.dataset.tab}`),
   );
+  closeSidebar();
 });
+
+// ── Sidebar (off-canvas on narrow screens) ───────────────────────────
+const sidebar = document.getElementById('sidebar');
+const sidebarBackdrop = document.getElementById('sidebarBackdrop');
+function openSidebar() {
+  sidebar.classList.add('open');
+  sidebarBackdrop.classList.add('show');
+}
+function closeSidebar() {
+  sidebar.classList.remove('open');
+  sidebarBackdrop.classList.remove('show');
+}
+document.getElementById('sidebarToggle').addEventListener('click', () => {
+  sidebar.classList.contains('open') ? closeSidebar() : openSidebar();
+});
+sidebarBackdrop.addEventListener('click', closeSidebar);
 
 // ── Shared helpers ──────────────────────────────────────────────────
 function setBusy(busy, label) {

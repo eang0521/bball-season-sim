@@ -8,59 +8,71 @@
   <link rel="stylesheet" href="./web/styles.css" />
 </head>
 <body>
-  <header>
-    <div class="header-brand">
-      <h1>bball-season-sim</h1>
-      <span class="badge">Multi-Season Sim</span>
-    </div>
-    <a class="nav-link" href="https://github.com/eang0521/bball-season-sim" target="_blank" rel="noopener">GitHub</a>
-  </header>
+  <div class="app-shell">
+    <aside class="sidebar" id="sidebar">
+      <div class="sidebar-brand"><span class="logo-icon">&#127936;</span> bball-season-sim</div>
+      <nav class="side-nav" id="tabs">
+        <div class="nav-group">
+          <div class="nav-group-title">League</div>
+          <button class="tab active" data-tab="standings">Standings</button>
+          <button class="tab" data-tab="leaders">Leaders</button>
+          <button class="tab" data-tab="awards">Awards</button>
+          <button class="tab" data-tab="playoffs">Playoffs</button>
+          <button class="tab" data-tab="injuries">Injuries</button>
+        </div>
+        <div class="nav-group">
+          <div class="nav-group-title">Players</div>
+          <button class="tab" data-tab="players">All Players</button>
+          <button class="tab" data-tab="roster">Team Roster</button>
+        </div>
+        <div class="nav-group">
+          <div class="nav-group-title">Options</div>
+          <button class="tab" data-tab="settings">Settings</button>
+        </div>
+      </nav>
+      <a class="sidebar-github" href="https://github.com/eang0521/bball-season-sim" target="_blank" rel="noopener">GitHub &#8599;</a>
+    </aside>
+    <div class="sidebar-backdrop" id="sidebarBackdrop"></div>
 
-  <main>
-    <section class="panel controls">
-      <div class="control-row">
-        <label for="mode">League</label>
-        <select id="mode">
-          <option value="random">Random players</option>
-          <option value="real">Real NBA rosters</option>
-        </select>
-        <label for="seed">Seed (optional)</label>
-        <input id="seed" type="number" placeholder="random" />
-        <button id="newLeagueBtn" class="btn primary">New League</button>
-        <button id="simulateBtn" class="btn" disabled>Simulate Season</button>
-        <span id="status" class="status"></span>
-      </div>
-      <p class="hint">
-        Games are played possession-by-possession by the real
-        <a href="https://github.com/eang0521/nba-game-sim" target="_blank" rel="noopener">nba-game-sim</a>
-        engine. "Random players" generates fresh prospects and fast-forwards them through 10 simulated
-        seasons before showing you the resulting league. See
-        <a href="https://github.com/eang0521/bball-season-sim/blob/main/docs/SEASON-RULES.md" target="_blank" rel="noopener">SEASON-RULES.md</a>
-        for the progression rules, and the Settings tab for games-per-season and other options.
-      </p>
-    </section>
+    <div class="main-col">
+      <header class="topbar">
+        <button class="hamburger" id="sidebarToggle" aria-label="Toggle navigation">&#9776;</button>
+        <div class="control-row">
+          <label for="mode">League</label>
+          <select id="mode">
+            <option value="random">Random players</option>
+            <option value="real">Real NBA rosters</option>
+          </select>
+          <label for="seed">Seed (optional)</label>
+          <input id="seed" type="number" placeholder="random" />
+          <button id="newLeagueBtn" class="btn">New League</button>
+          <button id="simulateBtn" class="btn primary" disabled>Simulate Season</button>
+          <span id="status" class="status"></span>
+        </div>
+      </header>
 
-    <section class="panel season-nav" id="seasonNav" hidden>
-      <div class="control-row">
-        <button id="prevSeasonBtn" class="btn" aria-label="Previous season">&larr;</button>
-        <span id="seasonNavLabel" class="status"></span>
-        <button id="nextSeasonBtn" class="btn" aria-label="Next season">&rarr;</button>
-        <button id="latestSeasonBtn" class="btn primary" hidden>Jump to Latest</button>
-      </div>
-    </section>
+      <main class="content">
+        <section class="panel">
+          <p class="hint" style="margin-top:0">
+            Games are played possession-by-possession by the real
+            <a href="https://github.com/eang0521/nba-game-sim" target="_blank" rel="noopener">nba-game-sim</a>
+            engine. "Random players" generates fresh prospects and fast-forwards them through 10 simulated
+            seasons before showing you the resulting league. See
+            <a href="https://github.com/eang0521/bball-season-sim/blob/main/docs/SEASON-RULES.md" target="_blank" rel="noopener">SEASON-RULES.md</a>
+            for the progression rules, and the Settings tab for games-per-season and other options.
+          </p>
+        </section>
 
-    <nav class="tabs" id="tabs">
-      <button class="tab active" data-tab="standings">Standings</button>
-      <button class="tab" data-tab="leaders">Leaders</button>
-      <button class="tab" data-tab="awards">Awards</button>
-      <button class="tab" data-tab="playoffs">Playoffs</button>
-      <button class="tab" data-tab="injuries">Injuries</button>
-      <button class="tab" data-tab="players">Players</button>
-      <button class="tab" data-tab="roster">Roster</button>
-      <button class="tab" data-tab="settings">Settings</button>
-    </nav>
+        <section class="panel season-nav" id="seasonNav" hidden>
+          <div class="control-row">
+            <button id="prevSeasonBtn" class="btn" aria-label="Previous season">&larr;</button>
+            <span id="seasonNavLabel" class="status"></span>
+            <button id="nextSeasonBtn" class="btn" aria-label="Next season">&rarr;</button>
+            <button id="latestSeasonBtn" class="btn primary" hidden>Jump to Latest</button>
+          </div>
+        </section>
 
-    <!-- ── Standings ──────────────────────────────────────────── -->
+        <!-- ── Standings ──────────────────────────────────────────── -->
     <section class="panel tab-panel active" id="tab-standings">
       <h2>Standings</h2>
       <p class="placeholder" id="standingsPlaceholder">Simulate a season to see standings here.</p>
@@ -237,7 +249,9 @@
         <button class="btn-reset" id="resetSettingsBtn">Reset to Defaults</button>
       </div>
     </section>
-  </main>
+      </main>
+    </div>
+  </div>
 
   <div class="saved-toast" id="toast">Settings saved</div>
 
