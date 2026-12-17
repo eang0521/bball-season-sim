@@ -71,8 +71,15 @@
             <a href="https://github.com/eang0521/bball-season-sim/blob/main/docs/SEASON-RULES.md" target="_blank" rel="noopener">SEASON-RULES.md</a>
             for the progression rules, and the Settings tab for games-per-season and other options. Use the
             <strong>Play</strong> menu to step through the season a day, week, or month at a time (or straight
-            through to the playoffs) &mdash; "One Day (Live)" plays out that day's first game possession-by-possession.
+            through to the playoffs) &mdash; "One Day (Live)" lets you pick one of that day's games to watch
+            possession-by-possession, and you can come back and watch any of its other games afterward.
           </p>
+        </section>
+
+        <section class="panel day-slate-panel" id="daySlatePanel" hidden>
+          <h3>Day <span id="daySlateDayNum"></span> Results</h3>
+          <p class="hint" style="margin:0 0 0.6rem">Pick any game from that day to watch possession-by-possession &mdash; already final, just replayed.</p>
+          <div class="day-slate-list" id="daySlateList"></div>
         </section>
 
         <section class="panel season-nav" id="seasonNav" hidden>
@@ -265,6 +272,15 @@
     </div>
   </div>
 
+  <div class="live-overlay" id="pickerOverlay" hidden>
+    <div class="live-modal picker-modal">
+      <h2>Day <span id="pickerDayNum"></span> &mdash; pick a game to watch</h2>
+      <p class="hint" style="margin:0 0 0.8rem">The rest of the day simulates alongside it &mdash; you can come back and watch any of today's other games afterward.</p>
+      <div class="day-slate-list" id="pickerList"></div>
+      <button class="btn" id="pickerCancelBtn" style="margin-top:1rem">Cancel</button>
+    </div>
+  </div>
+
   <div class="live-overlay" id="liveOverlay" hidden>
     <div class="live-modal">
       <div class="live-scorebar">
@@ -273,6 +289,7 @@
         <div class="live-team"><span class="live-team-score" id="liveScoreB">0</span><span class="live-team-abbr" id="liveTeamB">&mdash;</span></div>
         <button class="btn" id="liveCloseBtn">Close</button>
       </div>
+      <div class="day-slate-list live-slate-row" id="liveSlateRow" hidden></div>
       <div class="live-controls">
         <button class="btn" id="livePauseBtn">Pause</button>
         <button class="btn" id="liveFFBtn">Skip to End</button>

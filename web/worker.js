@@ -39,6 +39,13 @@ let rookieIds = new Set();
 // first chunk of a new season and cleared once that season's offseason
 // has run (a brand new schedule gets built for the next season).
 let seasonRunner = null;
+// The most recently live-simulated day's full slate (every game's final
+// score and timeline, not just the one originally watched), so the user
+// can go back and watch another game from that same day later without
+// re-simulating it (results are already final either way). Replaced the
+// next time a day is simulated live; otherwise left alone, since a past
+// day's games are still perfectly valid to rewatch after play moves on.
+let lastDaySlate = null;
 // Every name anyone in this league has ever had (active or retired), so
 // a newly drafted rookie never ends up sharing a name with someone else
 // already in the league's history -- names are drawn from a large but
@@ -100,6 +107,7 @@ self.onmessage = (event) => {
     season = 0;
     rookieIds = new Set();
     seasonRunner = null;
+    lastDaySlate = null;
 
     if (payload?.mode === 'real') {
       const real = generateRealLeague(defaultRules, rng);
@@ -171,12 +179,25 @@ self.onmessage = (event) => {
     });
   }
 
+  // Lets the UI show a "pick a game to watch" list for the upcoming day
+  // before anything is actually simulated — basketball-gm's daily
+  // schedule screen. Creates the runner (so the schedule exists) but
+  // doesn't advance it.
+  if (type === 'peekDay') {
+    const settings = { ...DEFAULT_SEASON_SETTINGS, ...payload?.settings };
+    if (!seasonRunner) seasonRunner = createSeasonRunner(league, rng, settings);
+    self.postMessage({ type: 'dayPeek', ...seasonRunner.peekDay() });
+    return;
+  }
+
   // Simulates one chunk of the in-progress regular season — a day, a
   // week, a month, or everything up to a checkpoint (the All-Star break
   // or the end of the regular season) — the same units as
-  // basketball-gm's Play menu. `live`/`liveGameIndex` capture one game's
-  // full timeline (for the live playback view) on the last day of this
-  // chunk, without changing how anything is simulated.
+  // basketball-gm's Play menu. `live`/`liveGameIndex` capture the chosen
+  // game's full timeline (for the live playback view) on the last day of
+  // this chunk; for a live single day, every game on that day gets its
+  // timeline captured (see captureFullDay below) and stashed in
+  // `lastDaySlate`, so the rest of that day's slate can be watched later.
   if (type === 'simulateChunk') {
     const settings = { ...DEFAULT_SEASON_SETTINGS, ...payload?.settings };
     if (!seasonRunner) seasonRunner = createSeasonRunner(league, rng, settings);
@@ -193,15 +214,26 @@ self.onmessage = (event) => {
       daysToRequest = seasonRunner.totalDays - seasonRunner.dayIndex;
     }
 
-    const liveGameIndex = payload?.live ? 0 : -1;
+    const live = Boolean(payload?.live);
+    const liveGameIndex = live ? (payload?.liveGameIndex ?? 0) : -1;
     const chunk = seasonRunner.simulateDays(daysToRequest, {
       liveGameIndex,
+      captureFullDay: live,
       onGame: (played, total) => {
         if (played % 50 === 0 || played === total) {
           self.postMessage({ type: 'simProgress', played, total });
         }
       },
     });
+
+    let daySlate = null;
+    if (chunk.dayGames) {
+      lastDaySlate = { dayIndex: chunk.dayIndex - 1, games: chunk.dayGames };
+      daySlate = {
+        dayIndex: lastDaySlate.dayIndex,
+        games: chunk.dayGames.map(({ teamA, teamB, finalScore, winner }) => ({ teamA, teamB, finalScore, winner })),
+      };
+    }
 
     const standingsSorted = [...chunk.standings].sort((a, b) => b.wins - a.wins);
     self.postMessage({
@@ -216,9 +248,26 @@ self.onmessage = (event) => {
       allPlayerStats: seasonRunner.isComplete() ? [] : seasonRunner.liveStats(),
       liveTimeline: chunk.liveTimeline,
       liveMatchup: chunk.liveMatchup,
+      liveGameIndex: chunk.liveTimeline ? liveGameIndex : null,
+      daySlate,
     });
 
     if (chunk.done) finishSeason(settings);
+    return;
+  }
+
+  // Replays a game from the most recently live-simulated day's slate
+  // on demand — no re-simulation, just handing back the timeline that
+  // was already captured and stashed when that day was played.
+  if (type === 'watchStoredGame') {
+    const game = lastDaySlate?.games[payload?.gameIndex];
+    if (!game) return;
+    self.postMessage({
+      type: 'storedGameReplay',
+      gameIndex: payload.gameIndex,
+      liveMatchup: { teamA: game.teamA, teamB: game.teamB, finalScore: game.finalScore, winner: game.winner },
+      liveTimeline: game.timeline,
+    });
     return;
   }
 

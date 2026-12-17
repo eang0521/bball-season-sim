@@ -94,3 +94,32 @@ test('liveGameIndex captures a non-empty timeline for the requested game, matchi
   assert.equal(last.t1Score, finalScore[teamA]);
   assert.equal(last.t2Score, finalScore[teamB]);
 });
+
+test('peekDay reports the upcoming day\'s matchups without simulating anything', () => {
+  const rng = createRng(13);
+  const league = generateInitialLeague(defaultRules, rng);
+  const runner = createSeasonRunner(league, rng, { gamesPerTeam: 10 });
+
+  const peek = runner.peekDay();
+  assert.equal(peek.dayIndex, 0);
+  assert.ok(peek.matchups.length > 0);
+  assert.ok(peek.matchups[0].teamA && peek.matchups[0].teamB);
+  assert.equal(runner.dayIndex, 0, 'peeking should not advance the runner');
+  assert.equal(runner.standingsSoFar().reduce((sum, t) => sum + t.gamesPlayed, 0), 0, 'peeking should not play any games');
+});
+
+test('captureFullDay captures every game on the target day, not just liveGameIndex\'s', () => {
+  const rng = createRng(17);
+  const league = generateInitialLeague(defaultRules, rng);
+  const runner = createSeasonRunner(league, rng, { gamesPerTeam: 10 });
+
+  const chunk = runner.simulateDays(1, { liveGameIndex: 1, captureFullDay: true });
+  assert.ok(chunk.dayGames.length > 1, 'should capture more than one game');
+  for (const g of chunk.dayGames) {
+    assert.ok(g.timeline && g.timeline.length > 0, `${g.teamA} vs ${g.teamB} should have a captured timeline`);
+  }
+  // The requested liveGameIndex's timeline should be the same object as
+  // that same game's entry in dayGames (both from the same simulation).
+  assert.equal(chunk.liveTimeline, chunk.dayGames[1].timeline);
+  assert.deepEqual(chunk.liveMatchup.finalScore, chunk.dayGames[1].finalScore);
+});

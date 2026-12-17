@@ -550,6 +550,12 @@ let liveTimer = null;
 let liveTimeline = [];
 let liveIdx = 0;
 let liveMatchup = null;
+// The most recently live-simulated day's full slate of games (final
+// scores only — timelines are fetched from the worker on demand when a
+// game is picked), so any of that day's other games can be watched
+// later without re-simulating anything.
+let currentDaySlate = null;
+let watchingGameIndex = -1;
 
 function minutesFmt(sec) { return (sec / 60).toFixed(1); }
 
@@ -603,10 +609,11 @@ function resumeLive() {
   document.getElementById('livePauseBtn').textContent = 'Pause';
 }
 
-function openLiveGame(matchup, timeline) {
+function openLiveGame(matchup, timeline, gameIndex = -1) {
   liveMatchup = matchup;
   liveTimeline = timeline;
   liveIdx = 0;
+  watchingGameIndex = gameIndex;
   document.getElementById('liveTeamA').textContent = matchup.teamA;
   document.getElementById('liveTeamB').textContent = matchup.teamB;
   document.getElementById('liveBoxTitleA').textContent = matchup.teamA;
@@ -618,6 +625,7 @@ function openLiveGame(matchup, timeline) {
   document.getElementById('liveBoxA').innerHTML = '';
   document.getElementById('liveBoxB').innerHTML = '';
   document.getElementById('liveOverlay').hidden = false;
+  renderDaySlate();
   resumeLive();
 }
 
@@ -626,6 +634,77 @@ function closeLiveGame() {
   liveTimer = null;
   document.getElementById('liveOverlay').hidden = true;
 }
+
+// ── Day slate (today's other games — watch now, or come back later) ──
+// Builds one row of clickable chips for a day's games, shared between
+// the in-overlay switcher (while a game is playing) and the persistent
+// panel in the main content (for picking one after closing the overlay).
+function daySlateChipsHtml(slate, watchingIndex) {
+  return slate.games
+    .map((g, i) => {
+      const score = `${g.finalScore[g.teamA]}-${g.finalScore[g.teamB]}`;
+      const cls = i === watchingIndex ? ' watching' : '';
+      return `<button class="day-slate-item${cls}" data-index="${i}">${g.teamA} ${score} ${g.teamB}</button>`;
+    })
+    .join('');
+}
+
+function renderDaySlate() {
+  const slateRow = document.getElementById('liveSlateRow');
+  const panel = document.getElementById('daySlatePanel');
+  if (!currentDaySlate) {
+    slateRow.hidden = true;
+    panel.hidden = true;
+    return;
+  }
+  const html = daySlateChipsHtml(currentDaySlate, watchingGameIndex);
+  slateRow.innerHTML = html;
+  slateRow.hidden = document.getElementById('liveOverlay').hidden ? true : currentDaySlate.games.length < 2;
+  document.getElementById('daySlateDayNum').textContent = currentDaySlate.dayIndex + 1;
+  document.getElementById('daySlateList').innerHTML = html;
+  panel.hidden = false;
+}
+
+function watchStoredGame(gameIndex) {
+  if (!worker || gameIndex === watchingGameIndex) return;
+  worker.postMessage({ type: 'watchStoredGame', payload: { gameIndex } });
+}
+
+document.getElementById('liveSlateRow').addEventListener('click', (e) => {
+  const btn = e.target.closest('[data-index]');
+  if (btn) watchStoredGame(Number(btn.dataset.index));
+});
+document.getElementById('daySlateList').addEventListener('click', (e) => {
+  const btn = e.target.closest('[data-index]');
+  if (btn) watchStoredGame(Number(btn.dataset.index));
+});
+
+// ── Game picker (pick which of today's games to watch, before simulating it) ──
+let pendingPeek = null;
+
+function openGamePicker(peek) {
+  pendingPeek = peek;
+  document.getElementById('pickerDayNum').textContent = peek.dayIndex + 1;
+  document.getElementById('pickerList').innerHTML = peek.matchups
+    .map((m, i) => `<button class="day-slate-item" data-index="${i}">${m.teamA} @ ${m.teamB}</button>`)
+    .join('');
+  document.getElementById('pickerOverlay').hidden = false;
+}
+
+function closeGamePicker() {
+  pendingPeek = null;
+  document.getElementById('pickerOverlay').hidden = true;
+}
+
+document.getElementById('pickerList').addEventListener('click', (e) => {
+  const btn = e.target.closest('[data-index]');
+  if (!btn || !worker || !pendingPeek) return;
+  const liveGameIndex = Number(btn.dataset.index);
+  closeGamePicker();
+  setBusy(true, 'Simulating a live game…');
+  worker.postMessage({ type: 'simulateChunk', payload: { unit: 'day', live: true, liveGameIndex, settings: latestSettings } });
+});
+document.getElementById('pickerCancelBtn').addEventListener('click', closeGamePicker);
 
 document.getElementById('livePauseBtn').addEventListener('click', () => {
   liveTimer ? pauseLive() : resumeLive();
@@ -648,6 +727,11 @@ function startWorker(seed, mode) {
   viewingIndex = -1;
   resetSnapshotViews();
   renderHistory();
+  currentDaySlate = null;
+  watchingGameIndex = -1;
+  closeLiveGame();
+  closeGamePicker();
+  renderDaySlate();
   setBusy(true, mode === 'real' ? 'Loading real rosters…' : 'Generating rookies…');
 
   worker.onerror = (event) => {
@@ -670,10 +754,18 @@ function startWorker(seed, mode) {
     if (msg.type === 'ready') {
       latestRoster = msg.roster;
       partialStats = [];
+      currentDaySlate = null;
+      watchingGameIndex = -1;
+      renderDaySlate();
       renderTeamOptions(msg.teams);
       renderRoster(teamSelect.value);
       renderPlayers();
       setBusy(false, `League ready — ${msg.teams.length} teams.`);
+      return;
+    }
+
+    if (msg.type === 'dayPeek') {
+      openGamePicker(msg);
       return;
     }
 
@@ -686,7 +778,14 @@ function startWorker(seed, mode) {
       } else {
         setBusy(true, 'Running playoffs and offseason…');
       }
-      if (msg.liveTimeline) openLiveGame(msg.liveMatchup, msg.liveTimeline);
+      if (msg.daySlate) currentDaySlate = msg.daySlate;
+      if (msg.liveTimeline) openLiveGame(msg.liveMatchup, msg.liveTimeline, msg.liveGameIndex);
+      else renderDaySlate();
+      return;
+    }
+
+    if (msg.type === 'storedGameReplay') {
+      openLiveGame(msg.liveMatchup, msg.liveTimeline, msg.gameIndex);
       return;
     }
 
@@ -738,8 +837,12 @@ playMenu.addEventListener('click', (e) => {
   playMenu.hidden = true;
   const unit = btn.dataset.unit;
   const live = btn.dataset.live === 'true';
+  if (live) {
+    worker.postMessage({ type: 'peekDay', payload: { settings: latestSettings } });
+    return;
+  }
   const prefix = unit === 'allstar' || unit === 'playoffs' ? '' : 'one ';
-  setBusy(true, `Simulating ${unit === 'day' && live ? 'a live game' : `${prefix}${UNIT_LABELS[unit]}`}…`);
+  setBusy(true, `Simulating ${prefix}${UNIT_LABELS[unit]}…`);
   worker.postMessage({ type: 'simulateChunk', payload: { unit, live, settings: latestSettings } });
 });
 

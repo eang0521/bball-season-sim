@@ -279,6 +279,27 @@ table.live-boxtable { font-size: 0.78rem; }
 table.live-boxtable .live-bench { color: var(--text-faint); }
 @media (max-width: 720px) { .live-body { flex-direction: column; } .live-pbp { max-width: none; } }
 
+.picker-modal { padding: 1.25rem 1.5rem 1.5rem; }
+.picker-modal h2 { margin: 0 0 0.4rem; font-size: 1.1rem; }
+
+.day-slate-list { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.day-slate-item {
+  background: var(--bg-panel-soft); border: 1px solid var(--border-soft); border-radius: 5px;
+  padding: 0.45rem 0.8rem; font-size: 0.82rem; color: var(--text); cursor: pointer;
+  font-family: inherit;
+}
+.day-slate-item:hover { background: var(--border-soft); }
+.day-slate-item.watching { border-color: var(--primary); color: var(--accent); font-weight: 700; }
+
+.live-slate-row {
+  padding: 0.6rem 1.25rem; border-bottom: 1px solid var(--border-soft);
+  overflow-x: auto; flex-wrap: nowrap;
+}
+.live-slate-row[hidden] { display: none; }
+.live-slate-row .day-slate-item { white-space: nowrap; }
+
+.day-slate-panel h3 { margin: 0 0 0.3rem; font-size: 0.95rem; color: var(--accent); }
+
 /* ── Responsive: sidebar becomes an off-canvas drawer below 900px ── */
 @media (max-width: 900px) {
   .hamburger { display: inline-block; }
