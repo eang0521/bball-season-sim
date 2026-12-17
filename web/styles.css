@@ -116,6 +116,21 @@ input[type="number"], select {
 .btn.primary { background: var(--primary); color: #fff; border-color: var(--primary); }
 .btn.primary:hover:not(:disabled) { background: var(--primary-hover); border-color: var(--primary-hover); }
 
+/* Play dropdown (day/week/month/.../live, like basketball-gm's Play menu) */
+.play-dropdown { position: relative; display: inline-block; }
+.play-dropdown .caret { font-size: 0.7rem; margin-left: 0.2rem; }
+.play-menu {
+  position: absolute; top: 100%; left: 0; margin-top: 0.3rem; min-width: 190px;
+  background: var(--bg-navbar); border: 1px solid var(--border); border-radius: 5px;
+  box-shadow: 0 6px 16px rgba(0,0,0,0.45); z-index: 30; overflow: hidden;
+}
+.play-item {
+  display: block; width: 100%; text-align: left; background: none; border: none;
+  color: var(--text); font-size: 0.85rem; padding: 0.55rem 0.9rem; cursor: pointer;
+}
+.play-item:hover { background: rgba(255,255,255,0.08); }
+.play-item + .play-item { border-top: 1px solid var(--border-soft); }
+
 .status { font-size: 0.82rem; color: var(--text-muted); min-width: 10rem; }
 .hint { margin-top: 0.7rem; font-size: 0.8rem; color: var(--text-muted); line-height: 1.5; }
 .hint a { color: var(--accent); }
@@ -223,6 +238,46 @@ table.sortable td { white-space: nowrap; }
   opacity: 0; transition: opacity 0.2s; pointer-events: none;
 }
 .saved-toast.show { opacity: 1; }
+
+/* ── Live Game Simulation overlay, like basketball-gm's live_game page */
+.live-overlay {
+  position: fixed; inset: 0; background: rgba(0,0,0,0.6); z-index: 50;
+  display: flex; align-items: flex-start; justify-content: center;
+  padding: 2rem 1rem; overflow-y: auto;
+}
+.live-overlay[hidden] { display: none; }
+.live-modal {
+  background: var(--bg); border: 1px solid var(--border); border-radius: 6px;
+  width: 100%; max-width: 900px; overflow: hidden;
+}
+.live-scorebar {
+  background: var(--bg-navbar); display: flex; align-items: center; gap: 1rem;
+  padding: 0.9rem 1.25rem; border-bottom: 1px solid var(--border);
+}
+.live-team { display: flex; align-items: center; gap: 0.6rem; font-weight: 700; }
+.live-team-abbr { color: var(--accent); font-size: 1rem; }
+.live-team-score { font-size: 1.6rem; color: var(--text); }
+.live-meta { flex: 1; text-align: center; font-size: 0.9rem; color: var(--text-muted); font-weight: 700; }
+#liveCloseBtn { margin-left: auto; }
+.live-controls {
+  display: flex; align-items: center; gap: 0.75rem; padding: 0.6rem 1.25rem;
+  border-bottom: 1px solid var(--border-soft);
+}
+.live-speed-label { font-size: 0.8rem; color: var(--text-muted); display: flex; align-items: center; gap: 0.4rem; }
+.live-body { display: flex; flex-wrap: wrap; gap: 1.25rem; padding: 1rem 1.25rem 1.5rem; }
+.live-pbp {
+  flex: 1; min-width: 220px; max-width: 280px; max-height: 420px; overflow-y: auto;
+  background: var(--bg-panel-soft); border: 1px solid var(--border-soft); border-radius: 6px;
+  padding: 0.6rem 0.8rem; font-size: 0.78rem; color: var(--text-muted); display: flex;
+  flex-direction: column; gap: 0.3rem;
+}
+.live-pbp .pbp-line { padding: 0.15rem 0; border-bottom: 1px solid var(--border-soft); }
+.live-pbp .pbp-line:last-child { border-bottom: none; }
+.live-boxscores { flex: 2; min-width: 280px; display: flex; flex-direction: column; gap: 1.25rem; }
+.live-boxscores h3 { font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--accent); margin-bottom: 0.5rem; }
+table.live-boxtable { font-size: 0.78rem; }
+table.live-boxtable .live-bench { color: var(--text-faint); }
+@media (max-width: 720px) { .live-body { flex-direction: column; } .live-pbp { max-width: none; } }
 
 /* ── Responsive: sidebar becomes an off-canvas drawer below 900px ── */
 @media (max-width: 900px) {

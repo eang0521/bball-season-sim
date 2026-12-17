@@ -4,7 +4,8 @@ import { createRng } from '../src/season/rng.js';
 import { defaultRules } from '../src/season/config.js';
 import { generateInitialLeague, fastForwardSeasons } from '../src/season/league.js';
 import { generateRealLeague } from '../src/season/realLeague.js';
-import { playSeason, DEFAULT_SEASON_SETTINGS } from '../src/season/season.js';
+import { DEFAULT_SEASON_SETTINGS } from '../src/season/season.js';
+import { createSeasonRunner } from '../src/season/seasonRunner.js';
 import { runOffseason } from '../src/season/offseason.js';
 import { runPostseason } from '../src/season/playoffs.js';
 import { computeAwards, computeFinalsMvp } from '../src/season/awards.js';
@@ -20,10 +21,24 @@ const LEADER_CATEGORIES = [
 ];
 const LEADER_MIN_GAMES_FRACTION = 0.5;
 
+// Day-at-a-time simulation units, matching basketball-gm's Play menu.
+// "Week"/"month" are counted in scheduled sim-days, not real calendar
+// time (this sim has no off-days/back-to-back calendar, just a packed
+// sequence of game days — see assignDays in schedule.js). The All-Star
+// break target sits a bit past the halfway point of the schedule,
+// loosely matching where it falls in a real NBA season.
+const DAYS_PER_WEEK = 7;
+const DAYS_PER_MONTH = 30;
+const ALL_STAR_FRACTION = 0.55;
+
 let rng = null;
 let league = null;
 let season = 0;
 let rookieIds = new Set();
+// The in-progress regular season's day-by-day runner, created on the
+// first chunk of a new season and cleared once that season's offseason
+// has run (a brand new schedule gets built for the next season).
+let seasonRunner = null;
 // Every name anyone in this league has ever had (active or retired), so
 // a newly drafted rookie never ends up sharing a name with someone else
 // already in the league's history -- names are drawn from a large but
@@ -84,6 +99,7 @@ self.onmessage = (event) => {
     rng = createRng(payload?.seed ?? Date.now());
     season = 0;
     rookieIds = new Set();
+    seasonRunner = null;
 
     if (payload?.mode === 'real') {
       const real = generateRealLeague(defaultRules, rng);
@@ -105,14 +121,13 @@ self.onmessage = (event) => {
     return;
   }
 
-  if (type === 'simulateSeason') {
-    const settings = { ...DEFAULT_SEASON_SETTINGS, ...payload?.settings };
-
-    const { standings, stats, injuryReport } = playSeason(league, rng, settings, (played, total) => {
-      if (played % 50 === 0 || played === total) {
-        self.postMessage({ type: 'simProgress', played, total });
-      }
-    });
+  // Runs the postseason -> awards -> offseason pipeline once a season's
+  // regular-season games are exhausted. Unchanged from before this file
+  // supported day-at-a-time sim — only how we get here (one big
+  // playSeason() call vs. however many simulateChunk messages it took)
+  // is different.
+  function finishSeason(settings) {
+    const { standings, stats, injuryReport } = seasonRunner.finalize();
     standings.sort((a, b) => b.wins - a.wins);
 
     const rosterByTeam = rosterByTeamMap(league.players);
@@ -130,6 +145,7 @@ self.onmessage = (event) => {
     league = { teams: standings, players: withPositions(players) };
     rookieIds = new Set(draftees.map((p) => p.id));
     season += 1;
+    seasonRunner = null;
 
     self.postMessage({
       type: 'seasonResult',
@@ -153,6 +169,56 @@ self.onmessage = (event) => {
       playedRoster,
       allPlayerStats,
     });
+  }
+
+  // Simulates one chunk of the in-progress regular season — a day, a
+  // week, a month, or everything up to a checkpoint (the All-Star break
+  // or the end of the regular season) — the same units as
+  // basketball-gm's Play menu. `live`/`liveGameIndex` capture one game's
+  // full timeline (for the live playback view) on the last day of this
+  // chunk, without changing how anything is simulated.
+  if (type === 'simulateChunk') {
+    const settings = { ...DEFAULT_SEASON_SETTINGS, ...payload?.settings };
+    if (!seasonRunner) seasonRunner = createSeasonRunner(league, rng, settings);
+
+    const unit = payload?.unit;
+    let daysToRequest;
+    if (unit === 'day') daysToRequest = 1;
+    else if (unit === 'week') daysToRequest = DAYS_PER_WEEK;
+    else if (unit === 'month') daysToRequest = DAYS_PER_MONTH;
+    else if (unit === 'allstar') {
+      const target = Math.round(seasonRunner.totalDays * ALL_STAR_FRACTION);
+      daysToRequest = Math.max(0, target - seasonRunner.dayIndex);
+    } else {
+      daysToRequest = seasonRunner.totalDays - seasonRunner.dayIndex;
+    }
+
+    const liveGameIndex = payload?.live ? 0 : -1;
+    const chunk = seasonRunner.simulateDays(daysToRequest, {
+      liveGameIndex,
+      onGame: (played, total) => {
+        if (played % 50 === 0 || played === total) {
+          self.postMessage({ type: 'simProgress', played, total });
+        }
+      },
+    });
+
+    const standingsSorted = [...chunk.standings].sort((a, b) => b.wins - a.wins);
+    self.postMessage({
+      type: 'chunkResult',
+      dayIndex: chunk.dayIndex,
+      totalDays: chunk.totalDays,
+      gamesPlayed: chunk.gamesPlayed,
+      totalGames: chunk.totalGames,
+      done: chunk.done,
+      standings: standingsSorted,
+      conferences: splitByConference(chunk.standings),
+      allPlayerStats: seasonRunner.isComplete() ? [] : seasonRunner.liveStats(),
+      liveTimeline: chunk.liveTimeline,
+      liveMatchup: chunk.liveMatchup,
+    });
+
+    if (chunk.done) finishSeason(settings);
     return;
   }
 

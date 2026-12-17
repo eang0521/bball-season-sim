@@ -46,7 +46,17 @@
           <label for="seed">Seed (optional)</label>
           <input id="seed" type="number" placeholder="random" />
           <button id="newLeagueBtn" class="btn">New League</button>
-          <button id="simulateBtn" class="btn primary" disabled>Simulate Season</button>
+          <div class="play-dropdown" id="playDropdown">
+            <button id="playBtn" class="btn primary" disabled>Play <span class="caret">&#9662;</span></button>
+            <div class="play-menu" id="playMenu" hidden>
+              <button class="play-item" data-unit="day">One Day</button>
+              <button class="play-item" data-unit="day" data-live="true">One Day (Live)</button>
+              <button class="play-item" data-unit="week">One Week</button>
+              <button class="play-item" data-unit="month">One Month</button>
+              <button class="play-item" data-unit="allstar">Until All-Star Break</button>
+              <button class="play-item" data-unit="playoffs">Until Playoffs</button>
+            </div>
+          </div>
           <span id="status" class="status"></span>
         </div>
       </header>
@@ -59,7 +69,9 @@
             engine. "Random players" generates fresh prospects and fast-forwards them through 10 simulated
             seasons before showing you the resulting league. See
             <a href="https://github.com/eang0521/bball-season-sim/blob/main/docs/SEASON-RULES.md" target="_blank" rel="noopener">SEASON-RULES.md</a>
-            for the progression rules, and the Settings tab for games-per-season and other options.
+            for the progression rules, and the Settings tab for games-per-season and other options. Use the
+            <strong>Play</strong> menu to step through the season a day, week, or month at a time (or straight
+            through to the playoffs) &mdash; "One Day (Live)" plays out that day's first game possession-by-possession.
           </p>
         </section>
 
@@ -250,6 +262,35 @@
       </div>
     </section>
       </main>
+    </div>
+  </div>
+
+  <div class="live-overlay" id="liveOverlay" hidden>
+    <div class="live-modal">
+      <div class="live-scorebar">
+        <div class="live-team"><span class="live-team-abbr" id="liveTeamA">&mdash;</span><span class="live-team-score" id="liveScoreA">0</span></div>
+        <div class="live-meta" id="liveClock">Q1 12:00</div>
+        <div class="live-team"><span class="live-team-score" id="liveScoreB">0</span><span class="live-team-abbr" id="liveTeamB">&mdash;</span></div>
+        <button class="btn" id="liveCloseBtn">Close</button>
+      </div>
+      <div class="live-controls">
+        <button class="btn" id="livePauseBtn">Pause</button>
+        <button class="btn" id="liveFFBtn">Skip to End</button>
+        <label class="live-speed-label">Speed <input type="range" id="liveSpeed" min="1" max="4" value="2" /></label>
+      </div>
+      <div class="live-body">
+        <div class="live-pbp" id="livePbp"></div>
+        <div class="live-boxscores">
+          <div>
+            <h3 id="liveBoxTitleA">Team A</h3>
+            <table class="live-boxtable"><thead><tr><th>Player</th><th>MIN</th><th>PTS</th><th>REB</th><th>AST</th></tr></thead><tbody id="liveBoxA"></tbody></table>
+          </div>
+          <div>
+            <h3 id="liveBoxTitleB">Team B</h3>
+            <table class="live-boxtable"><thead><tr><th>Player</th><th>MIN</th><th>PTS</th><th>REB</th><th>AST</th></tr></thead><tbody id="liveBoxB"></tbody></table>
+          </div>
+        </div>
+      </div>
     </div>
   </div>
 

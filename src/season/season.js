@@ -12,7 +12,7 @@ export const DEFAULT_SEASON_SETTINGS = {
   injuriesEnabled: false,
 };
 
-function groupByTeam(players) {
+export function groupByTeam(players) {
   const byTeam = new Map();
   for (const player of players) {
     if (!byTeam.has(player.team)) byTeam.set(player.team, []);
@@ -23,7 +23,7 @@ function groupByTeam(players) {
 
 // Matches nba-game-sim's perturbRosters(): independent Normal(0, stdev)
 // noise per rating, clamped at 0.
-function jitterRoster(players, stdev, rng) {
+export function jitterRoster(players, stdev, rng) {
   if (!stdev) return players;
   return players.map((p) => ({
     ...p,
@@ -36,7 +36,7 @@ function jitterRoster(players, stdev, rng) {
   }));
 }
 
-function idByTeamName(players) {
+export function idByTeamName(players) {
   return new Map(players.map((p) => [`${p.team}|${p.name}`, p.id]));
 }
 

@@ -22,3 +22,26 @@ export function buildSchedule(teamAbbrs, gamesPerTeam, rng) {
 
   return schedule;
 }
+
+// Packs a flat schedule into calendar days for day/week/month-at-a-time
+// simulation: each matchup goes into the earliest day where neither team
+// is already playing, same idea as graph coloring. This doesn't change
+// which games get played, only how they're grouped for incremental sim.
+export function assignDays(schedule) {
+  const days = [];
+  for (const matchup of schedule) {
+    const [a, b] = matchup;
+    let placed = false;
+    for (const day of days) {
+      if (!day.teams.has(a) && !day.teams.has(b)) {
+        day.games.push(matchup);
+        day.teams.add(a);
+        day.teams.add(b);
+        placed = true;
+        break;
+      }
+    }
+    if (!placed) days.push({ games: [matchup], teams: new Set([a, b]) });
+  }
+  return days.map((d) => d.games);
+}

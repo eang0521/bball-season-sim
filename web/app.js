@@ -1,7 +1,7 @@
 const modeSelect = document.getElementById('mode');
 const seedInput = document.getElementById('seed');
 const newLeagueBtn = document.getElementById('newLeagueBtn');
-const simulateBtn = document.getElementById('simulateBtn');
+const playBtn = document.getElementById('playBtn');
 const statusEl = document.getElementById('status');
 
 const teamSelect = document.getElementById('teamSelect');
@@ -14,6 +14,7 @@ let viewingIndex = -1; // which snapshot is currently displayed
 let currentLeaderCategory = 'ppg';
 let playersSortKey = 'overall';
 let playersSortDir = 'desc';
+let partialStats = []; // live per-player stat lines for the season in progress (see chunkResult)
 
 // ── Settings (persisted) ──────────────────────────────────────────────
 const DEFAULT_SETTINGS = {
@@ -124,7 +125,7 @@ sidebarBackdrop.addEventListener('click', closeSidebar);
 // ── Shared helpers ──────────────────────────────────────────────────
 function setBusy(busy, label) {
   newLeagueBtn.disabled = busy;
-  simulateBtn.disabled = busy || !worker;
+  playBtn.disabled = busy || !worker;
   statusEl.textContent = label ?? '';
 }
 
@@ -405,15 +406,25 @@ function renderInjuries(report) {
 // ── Players ─────────────────────────────────────────────────────────
 const EMPTY_STAT_LINE = { games: 0, ppg: 0, rpg: 0, apg: 0, spg: 0, bpg: 0, pmpg: 0, fgPct: 0, tpPct: 0 };
 
+function mergeStats(roster, statsList) {
+  const statsById = new Map(statsList.map((s) => [s.id, s]));
+  return roster.map((p) => ({ ...p, ...(statsById.get(p.id) ?? EMPTY_STAT_LINE) }));
+}
+
 function mergePlayers(snapshot) {
-  const statsById = new Map(snapshot.allPlayerStats.map((s) => [s.id, s]));
-  return snapshot.playedRoster.map((p) => ({ ...p, ...(statsById.get(p.id) ?? EMPTY_STAT_LINE) }));
+  return mergeStats(snapshot.playedRoster, snapshot.allPlayerStats);
 }
 
 // Before any season has been played this league, there's no stat line
 // yet, but the roster (ratings, position, contract) should still show —
-// so this falls back to the live roster with an all-zero stat line.
+// so this falls back to the live roster with an all-zero stat line. While
+// a season is being simulated day-by-day, partialStats carries live,
+// still-accumulating per-game averages for the roster as it stands now —
+// but only once the viewer is at the latest season; explicitly browsing
+// an older completed one (via Previous) should keep showing that one.
 function currentPlayersRows() {
+  const atLatest = viewingIndex === seasonHistory.length - 1;
+  if (atLatest && partialStats.length) return mergeStats(latestRoster, partialStats);
   if (viewingIndex >= 0) return mergePlayers(seasonHistory[viewingIndex]);
   return latestRoster.map((p) => ({ ...p, ...EMPTY_STAT_LINE }));
 }
@@ -528,6 +539,107 @@ function resetSnapshotViews() {
   document.getElementById('seasonNav').hidden = true;
 }
 
+// ── Live Game Simulation (play-by-play playback) ───────────────────────
+// The game itself is already fully simulated by the time this runs (see
+// gameEngine.js's `timeline`, captured for exactly one game per "live"
+// chunk) — this just replays that fixed sequence of events on a timer,
+// the same way basketball-gm's live_game page does ("the results of this
+// game are already final, though").
+const SPEED_INTERVALS = { 1: 650, 2: 400, 3: 220, 4: 90 };
+let liveTimer = null;
+let liveTimeline = [];
+let liveIdx = 0;
+let liveMatchup = null;
+
+function minutesFmt(sec) { return (sec / 60).toFixed(1); }
+
+function renderLiveBoxTable(tbodyId, snap) {
+  const rows = [...snap]
+    .sort((a, b) => b.sec - a.sec || b.pts - a.pts)
+    .map(
+      (p) => `<tr>
+        <td class="${p.on_court ? '' : 'live-bench'}">${p.name}</td>
+        <td>${minutesFmt(p.sec)}</td><td>${p.pts}</td><td>${p.reb}</td><td>${p.ast}</td>
+      </tr>`,
+    )
+    .join('');
+  document.getElementById(tbodyId).innerHTML = rows;
+}
+
+function applyLiveEvent(ev) {
+  document.getElementById('liveScoreA').textContent = ev.t1Score;
+  document.getElementById('liveScoreB').textContent = ev.t2Score;
+  document.getElementById('liveClock').textContent = `Q${ev.quarter} ${ev.clockFmt}`;
+  renderLiveBoxTable('liveBoxA', ev.t1Snap);
+  renderLiveBoxTable('liveBoxB', ev.t2Snap);
+  const pbp = document.getElementById('livePbp');
+  const line = document.createElement('div');
+  line.className = 'pbp-line';
+  line.textContent = ev.text;
+  pbp.appendChild(line);
+  pbp.scrollTop = pbp.scrollHeight;
+}
+
+function stepLive() {
+  if (liveIdx >= liveTimeline.length) {
+    pauseLive();
+    return;
+  }
+  applyLiveEvent(liveTimeline[liveIdx]);
+  liveIdx += 1;
+}
+
+function pauseLive() {
+  clearInterval(liveTimer);
+  liveTimer = null;
+  document.getElementById('livePauseBtn').textContent = 'Resume';
+}
+
+function resumeLive() {
+  if (liveIdx >= liveTimeline.length) return;
+  clearInterval(liveTimer);
+  const speed = Number(document.getElementById('liveSpeed').value);
+  liveTimer = setInterval(stepLive, SPEED_INTERVALS[speed] ?? 400);
+  document.getElementById('livePauseBtn').textContent = 'Pause';
+}
+
+function openLiveGame(matchup, timeline) {
+  liveMatchup = matchup;
+  liveTimeline = timeline;
+  liveIdx = 0;
+  document.getElementById('liveTeamA').textContent = matchup.teamA;
+  document.getElementById('liveTeamB').textContent = matchup.teamB;
+  document.getElementById('liveBoxTitleA').textContent = matchup.teamA;
+  document.getElementById('liveBoxTitleB').textContent = matchup.teamB;
+  document.getElementById('liveScoreA').textContent = '0';
+  document.getElementById('liveScoreB').textContent = '0';
+  document.getElementById('liveClock').textContent = 'Q1 12:00';
+  document.getElementById('livePbp').innerHTML = '';
+  document.getElementById('liveBoxA').innerHTML = '';
+  document.getElementById('liveBoxB').innerHTML = '';
+  document.getElementById('liveOverlay').hidden = false;
+  resumeLive();
+}
+
+function closeLiveGame() {
+  clearInterval(liveTimer);
+  liveTimer = null;
+  document.getElementById('liveOverlay').hidden = true;
+}
+
+document.getElementById('livePauseBtn').addEventListener('click', () => {
+  liveTimer ? pauseLive() : resumeLive();
+});
+document.getElementById('liveFFBtn').addEventListener('click', () => {
+  clearInterval(liveTimer);
+  while (liveIdx < liveTimeline.length) stepLive();
+  pauseLive();
+});
+document.getElementById('liveSpeed').addEventListener('input', () => {
+  if (liveTimer) resumeLive();
+});
+document.getElementById('liveCloseBtn').addEventListener('click', closeLiveGame);
+
 // ── Worker wiring ───────────────────────────────────────────────────
 function startWorker(seed, mode) {
   if (worker) worker.terminate();
@@ -557,6 +669,7 @@ function startWorker(seed, mode) {
 
     if (msg.type === 'ready') {
       latestRoster = msg.roster;
+      partialStats = [];
       renderTeamOptions(msg.teams);
       renderRoster(teamSelect.value);
       renderPlayers();
@@ -564,8 +677,22 @@ function startWorker(seed, mode) {
       return;
     }
 
+    if (msg.type === 'chunkResult') {
+      partialStats = msg.allPlayerStats ?? [];
+      if (!msg.done) {
+        renderStandings(msg.conferences);
+        renderPlayers();
+        setBusy(false, `Day ${msg.dayIndex} of ${msg.totalDays} — ${msg.gamesPlayed}/${msg.totalGames} games played.`);
+      } else {
+        setBusy(true, 'Running playoffs and offseason…');
+      }
+      if (msg.liveTimeline) openLiveGame(msg.liveMatchup, msg.liveTimeline);
+      return;
+    }
+
     if (msg.type === 'seasonResult') {
       latestRoster = msg.roster;
+      partialStats = [];
       seasonHistory.push(msg);
       viewingIndex = seasonHistory.length - 1;
       renderSnapshot(msg);
@@ -591,10 +718,29 @@ newLeagueBtn.addEventListener('click', () => {
   startWorker(seed, modeSelect.value);
 });
 
-simulateBtn.addEventListener('click', () => {
-  if (!worker) return;
-  setBusy(true, 'Simulating season (schedule + playoffs + offseason)…');
-  worker.postMessage({ type: 'simulateSeason', payload: { settings: latestSettings } });
+// ── Play dropdown (day/week/month/.../live, like basketball-gm's Play menu) ──
+const playMenu = document.getElementById('playMenu');
+const UNIT_LABELS = {
+  day: 'day', week: 'week', month: 'month',
+  allstar: 'All-Star break', playoffs: 'playoffs',
+};
+
+playBtn.addEventListener('click', (e) => {
+  e.stopPropagation();
+  playMenu.hidden = !playMenu.hidden;
+});
+document.addEventListener('click', () => { playMenu.hidden = true; });
+playMenu.addEventListener('click', (e) => e.stopPropagation());
+
+playMenu.addEventListener('click', (e) => {
+  const btn = e.target.closest('.play-item');
+  if (!btn || !worker) return;
+  playMenu.hidden = true;
+  const unit = btn.dataset.unit;
+  const live = btn.dataset.live === 'true';
+  const prefix = unit === 'allstar' || unit === 'playoffs' ? '' : 'one ';
+  setBusy(true, `Simulating ${unit === 'day' && live ? 'a live game' : `${prefix}${UNIT_LABELS[unit]}`}…`);
+  worker.postMessage({ type: 'simulateChunk', payload: { unit, live, settings: latestSettings } });
 });
 
 teamSelect.addEventListener('change', () => renderRoster(teamSelect.value));
